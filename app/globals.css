@@ -1,0 +1,25 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Subtle architectural grid backdrop for hero & diagram cards */
+.bg-cloud-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.12) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.dark .bg-cloud-grid {
+  background-image:
+    linear-gradient(to right, rgba(51, 65, 85, 0.28) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(51, 65, 85, 0.28) 1px, transparent 1px);
+}

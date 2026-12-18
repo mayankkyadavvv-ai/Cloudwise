@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  ADDON_RATES,
+  HOURS_PER_MONTH,
+  IAAS_VM_TIERS,
+  MIN_INSTANCES,
+  ON_PREMISE_SERVER,
+  PAAS_INSTANCE,
+  RESERVED_IAAS,
+  SAAS_SUBSCRIPTION,
+  SCALE_UP_DELAY_HOURS,
+  TARGET_UTILISATION,
+} from "../lib/config.js";
+import {
+  calculateInstancesForHour,
+  calculateWorkloadCosts,
+} from "../lib/calculator.js";
+import {
+  DEPLOYMENT_MODEL_RULES,
+  SERVICE_MODEL_RULES,
+  recommendCloudArchitecture,
+} from "../lib/recommender.js";
+import { WORKLOAD_PRESETS } from "../lib/presets.js";
+
+test("lib/config.js defines expected ABES Cloud parameters and rates", () => {
+  assert.equal(TARGET_UTILISATION, 0.7);
+  assert.equal(MIN_INSTANCES, 1);
+  assert.equal(SCALE_UP_DELAY_HOURS, 1);
+  assert.equal(HOURS_PER_MONTH, 720);
+
+  assert.equal(IAAS_VM_TIERS.small.hourlyRateInr, 4);
+  assert.equal(IAAS_VM_TIERS.small.capacityRps, 100);
+  assert.equal(IAAS_VM_TIERS.medium.hourlyRateInr, 8);
+  assert.equal(IAAS_VM_TIERS.medium.capacityRps, 200);
+  assert.equal(IAAS_VM_TIERS.large.hourlyRateInr, 16);
+  assert.equal(IAAS_VM_TIERS.large.capacityRps, 400);
+
+  assert.equal(RESERVED_IAAS.discountRate, 0.4);
+  assert.equal(RESERVED_IAAS.billedHoursPerMonth, 720);
+  assert.equal(PAAS_INSTANCE.hourlyRateInr, 6);
+  assert.equal(PAAS_INSTANCE.capacityRps, 150);
+  assert.equal(SAAS_SUBSCRIPTION.monthlyRatePerUserInr, 150);
+  assert.equal(ON_PREMISE_SERVER.oneTimeHardwareCostInr, 240000);
+  assert.equal(ON_PREMISE_SERVER.amortizationMonths, 36);
+  assert.equal(ON_PREMISE_SERVER.monthlyUpkeepInr, 3000);
+  assert.equal(ADDON_RATES.storagePerGbMonthInr, 2);
+  assert.equal(ADDON_RATES.dataTransferOutPerGbInr, 5);
+});
+
+test("calculateInstancesForHour respects MIN_INSTANCES and 70% target utilisation", () => {
+  assert.equal(calculateInstancesForHour(0, 100), 1);
+  assert.equal(calculateInstancesForHour(70, 100), 1);
+  assert.equal(calculateInstancesForHour(71, 100), 2);
+  assert.equal(calculateInstancesForHour(105, 150), 1);
+  assert.equal(calculateInstancesForHour(106, 150), 2);
+  assert.equal(calculateInstancesForHour(280, 400), 1);
+  assert.equal(calculateInstancesForHour(281, 400), 2);
+});
+
+test("calculateWorkloadCosts separates compute, storage, transfer, and totals accurately", () => {
+  // Flat 70 req/s all 24h -> 1 Small VM (₹4/hr), 1 PaaS (₹6/hr), 1 On-Prem server
+  const flatWorkload = {
+    users: 100,
+    storageGB: 50,
+    dataOutGB: 20,
+    vmSize: "small",
+    trafficCurve: Array(24).fill(70),
+  };
+
+  const result = calculateWorkloadCosts(flatWorkload);
+
+  // Storage = 50 * 2 = 100; Transfer = 20 * 5 = 100
+  for (const model of result.comparisons) {
+    assert.equal(model.storageCost, 100);
+    assert.equal(model.transferCost, 100);
+    assert.equal(
+      model.totalMonthlyCost,
+      Number((model.computeCost + 200).toFixed(2))
+    );
+  }
+
+  assert.equal(result.models.onDemandIaas.computeCost, 2880); // 1 * 720 * 4
+  assert.equal(result.models.reservedIaas.computeCost, 1728); // 1 * 720 * 2.4
+  assert.equal(result.models.paas.computeCost, 4320); // 1 * 720 * 6
+  assert.equal(result.models.saas.computeCost, 15000); // 100 * 150
+  assert.equal(result.models.onPremise.computeCost, 9666.67); // 1 * (240000/36 + 3000)
+});
+
+test("recommendCloudArchitecture matches expected presets and rules", () => {
+  const byId = Object.fromEntries(WORKLOAD_PRESETS.map((p) => [p.id, p.payload]));
+
+  const erpCost = calculateWorkloadCosts(byId["college-erp"]);
+  const erpRec = recommendCloudArchitecture(byId["college-erp"], erpCost);
+  assert.equal(erpRec.serviceModel, "IaaS");
+  assert.equal(erpRec.deploymentModel, "Hybrid");
+  assert.ok(erpRec.reasons.length >= 2);
+
+  const foodCost = calculateWorkloadCosts(byId["food-delivery"]);
+  const foodRec = recommendCloudArchitecture(byId["food-delivery"], foodCost);
+  assert.equal(foodRec.serviceModel, "PaaS");
+  assert.equal(foodRec.deploymentModel, "Public");
+
+  const startupCost = calculateWorkloadCosts(byId["startup-saas"]);
+  const startupRec = recommendCloudArchitecture(byId["startup-saas"], startupCost);
+  assert.equal(startupRec.serviceModel, "SaaS");
+  assert.equal(startupRec.deploymentModel, "Public");
+
+  // Steady on-campus workload without OS control -> Private deployment
+  const steadyCampus = {
+    users: 800,
+    storageGB: 100,
+    dataOutGB: 50,
+    needsOsControl: false,
+    dataOnCampus: true,
+    vmSize: "auto",
+    trafficCurve: Array(24).fill(80),
+  };
+  const steadyCost = calculateWorkloadCosts(steadyCampus);
+  const steadyRec = recommendCloudArchitecture(steadyCampus, steadyCost);
+  assert.equal(steadyRec.serviceModel, "IaaS");
+  assert.equal(steadyRec.deploymentModel, "Private");
+
+  // Shared governance -> Community deployment
+  const consortium = {
+    users: 400,
+    storageGB: 100,
+    dataOutGB: 40,
+    needsOsControl: false,
+    dataOnCampus: false,
+    sharedGovernance: true,
+    vmSize: "auto",
+    trafficCurve: Array(24).fill(120),
+  };
+  const consortiumCost = calculateWorkloadCosts(consortium);
+  const consortiumRec = recommendCloudArchitecture(consortium, consortiumCost);
+  assert.equal(consortiumRec.deploymentModel, "Community");
+
+  assert.equal(SERVICE_MODEL_RULES.length, 4);
+  assert.equal(DEPLOYMENT_MODEL_RULES.length, 4);
+});
