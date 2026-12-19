@@ -59,9 +59,10 @@ All system constants, scaling rules, and the **ABES Cloud** INR (`₹`) rate car
 | Layer | Technology | Service Model | Why This Model Was Chosen |
 | --- | --- | --- | --- |
 | **Frontend** | Next.js App Router, Tailwind CSS, Recharts, jsPDF | **PaaS** (Vercel Hobby) | Zero server/OS management, instant Git-push deploys, edge CDN caching, and automatic TLS without managing Nginx or Linux VMs (IaaS). |
-| **Backend API** | Next.js Route Handlers (`Node.js` runtime, stateless) | **PaaS** (Serverless Functions) | Scales automatically per request with zero idle VM billing and strict stateless execution (no in-memory session or scenario storage). |
-| **Database** | PostgreSQL (`scenarios` table with UUID & JSONB) | **DBaaS / PaaS** (Supabase Free / Neon Free) | Eliminates manual Postgres VM installation, backups, and patching required in IaaS while providing ACID SQL persistence via `DATABASE_URL`. |
-| **Source Control** | GitHub Repository | **SaaS** | Turnkey version control, issue tracking, and CI integration with Vercel at zero ops overhead. |
+| **Backend API** | Next.js Route Handlers (`Node.js` runtime, stateless) | **PaaS** (Vercel Serverless Functions) | Scales automatically per request with zero idle VM billing and strict stateless execution (no in-memory session or scenario storage). |
+| **Database** | PostgreSQL (`scenarios` table with UUID & JSONB) | **PaaS / DBaaS** (Supabase Free Postgres) | Eliminates manual Postgres VM setup, backups, and OS patching required in IaaS while providing pooled ACID SQL persistence via `DATABASE_URL`. |
+| **Storage** | Not required (`jsPDF` runs client-side; payloads fit in JSONB) | **None / Client-side** | Problem 2 has no file/media uploads, so avoiding external object storage eliminates extra keys, cold hops, and cost. |
+| **Source Control** | GitHub Public Repository | **SaaS** (GitHub Free) | Turnkey version control, commit audit trail inside 48 hours, and automatic Vercel CI/CD deployments. |
 
 ---
 
