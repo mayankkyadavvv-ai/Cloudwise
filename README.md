@@ -175,8 +175,8 @@ Calculates 30-day costs across all 5 models, 24-hour elasticity simulation, mixe
 
 ## 7. Important Links
 
-- **Live Demo:** `<LIVE_DEMO_URL_PLACEHOLDER>`
-- **Health Endpoint:** `<LIVE_DEMO_URL_PLACEHOLDER>/health`
+- **Live Demo:** https://cloudwise-ebon.vercel.app
+- **Health Endpoint:** https://cloudwise-ebon.vercel.app/health
 - **GitHub Repository:** https://github.com/mayankkyadavvv-ai/Cloudwise
 - **Demo Video:** `<DEMO_VIDEO_URL_PLACEHOLDER>`
 
