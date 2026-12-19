@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ABES_CLOUD_RATE_CARD, IAAS_VM_TIERS } from "@/lib/config";
-import { formatInr } from "@/lib/format";
 import { DEFAULT_PRESET, WORKLOAD_PRESETS } from "@/lib/presets";
+import ResultsView from "./ResultsView";
 
 const VM_OPTIONS = [
   { value: "auto", label: "Auto (Best Fit)" },
@@ -15,7 +15,10 @@ const VM_OPTIONS = [
 ];
 
 export default function WorkloadAdvisor({ initialResult }) {
+  const router = useRouter();
+
   const [presetId, setPresetId] = useState(DEFAULT_PRESET.id);
+  const [scenarioName, setScenarioName] = useState(DEFAULT_PRESET.name);
   const [users, setUsers] = useState(String(DEFAULT_PRESET.payload.users));
   const [storageGB, setStorageGB] = useState(
     String(DEFAULT_PRESET.payload.storageGB)
@@ -37,6 +40,23 @@ export default function WorkloadAdvisor({ initialResult }) {
   const [result, setResult] = useState(initialResult);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState([]);
+
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  function buildPayload() {
+    return {
+      users: users.trim() === "" ? Number.NaN : Number(users),
+      storageGB: storageGB.trim() === "" ? Number.NaN : Number(storageGB),
+      dataOutGB: dataOutGB.trim() === "" ? Number.NaN : Number(dataOutGB),
+      vmSize,
+      needsOsControl,
+      dataOnCampus,
+      trafficCurve: trafficCurve.map((v) =>
+        v.trim() === "" ? Number.NaN : Number(v)
+      ),
+    };
+  }
 
   async function runEstimate(payload) {
     setLoading(true);
@@ -65,6 +85,7 @@ export default function WorkloadAdvisor({ initialResult }) {
   function applyPreset(preset) {
     const p = preset.payload;
     setPresetId(preset.id);
+    setScenarioName(preset.name);
     setUsers(String(p.users));
     setStorageGB(String(p.storageGB));
     setDataOutGB(String(p.dataOutGB));
@@ -72,22 +93,56 @@ export default function WorkloadAdvisor({ initialResult }) {
     setNeedsOsControl(p.needsOsControl);
     setDataOnCampus(p.dataOnCampus);
     setTrafficCurve(p.trafficCurve.map(String));
+    setSaveError("");
     runEstimate(p);
   }
 
   function handleSubmit(e) {
     e.preventDefault();
-    runEstimate({
-      users: users.trim() === "" ? Number.NaN : Number(users),
-      storageGB: storageGB.trim() === "" ? Number.NaN : Number(storageGB),
-      dataOutGB: dataOutGB.trim() === "" ? Number.NaN : Number(dataOutGB),
-      vmSize,
-      needsOsControl,
-      dataOnCampus,
-      trafficCurve: trafficCurve.map((v) =>
-        v.trim() === "" ? Number.NaN : Number(v)
-      ),
-    });
+    runEstimate(buildPayload());
+  }
+
+  async function handleSaveAndShare() {
+    const trimmedName = scenarioName.trim();
+    if (!trimmedName) {
+      setSaveError("Please enter a scenario name before saving.");
+      return;
+    }
+
+    setSaving(true);
+    setSaveError("");
+
+    try {
+      const res = await fetch("/api/scenarios", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: trimmedName,
+          workload: buildPayload(),
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setSaveError(
+          data.details?.[0] || data.error || "Failed to save scenario."
+        );
+        return;
+      }
+
+      const shareUrl = `${window.location.origin}/scenario/${data.id}`;
+      try {
+        await navigator.clipboard?.writeText(shareUrl);
+      } catch {
+        // Clipboard permission can be blocked in some browsers; redirect still works
+      }
+
+      router.push(`/scenario/${data.id}?saved=1`);
+    } catch {
+      setSaveError("Network error while saving scenario.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   const previewCurve = trafficCurve.map((v) => {
@@ -95,8 +150,6 @@ export default function WorkloadAdvisor({ initialResult }) {
     return Number.isFinite(n) && n >= 0 ? n : 0;
   });
   const maxRps = Math.max(1, ...previewCurve);
-
-  const { recommendation, costComparison, elasticity } = result;
 
   return (
     <div className="space-y-8">
@@ -295,7 +348,9 @@ export default function WorkloadAdvisor({ initialResult }) {
                   key={hour}
                   title={`${String(hour).padStart(2, "0")}h: ${val} req/s`}
                   className="flex-1 rounded-t bg-sky-500 dark:bg-sky-400"
-                  style={{ height: `${Math.max(8, Math.round((val / maxRps) * 100))}%` }}
+                  style={{
+                    height: `${Math.max(8, Math.round((val / maxRps) * 100))}%`,
+                  }}
                 />
               ))}
             </div>
@@ -357,153 +412,50 @@ export default function WorkloadAdvisor({ initialResult }) {
         </form>
       </section>
 
-      {/* Results */}
-      <section aria-live="polite" className="space-y-6">
-        <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-6 dark:border-sky-500/30 dark:bg-sky-950/20">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">
-                Recommendation
-              </span>
-              <h2 className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">
-                {recommendation.serviceModel} on {recommendation.deploymentModel}{" "}
-                Cloud
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {recommendation.triggeredRules.map((ruleId) => (
-                <Link
-                  key={ruleId}
-                  href="/how-we-decide"
-                  className="rounded-full border border-sky-300 bg-white px-3 py-1 font-mono text-xs font-semibold text-sky-700 dark:border-sky-500/40 dark:bg-slate-900 dark:text-sky-300"
-                >
-                  Rule {ruleId}
-                </Link>
-              ))}
-            </div>
+      {/* Save & Share Bar */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex-1">
+            <label
+              htmlFor="scenario-name"
+              className="block text-xs font-semibold uppercase text-slate-600 dark:text-slate-300"
+            >
+              Scenario Name
+            </label>
+            <input
+              id="scenario-name"
+              type="text"
+              maxLength={120}
+              value={scenarioName}
+              onChange={(e) => setScenarioName(e.target.value)}
+              placeholder="e.g. College ERP Peak Load"
+              className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+            />
           </div>
 
-          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-sm text-slate-700 dark:text-slate-200">
-            {recommendation.reasons.map((reason, i) => (
-              <li key={i}>{reason}</li>
-            ))}
-          </ul>
+          <button
+            type="button"
+            onClick={handleSaveAndShare}
+            disabled={saving}
+            className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+          >
+            {saving ? "Saving..." : "Save & Share Scenario"}
+          </button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <span className="text-xs text-slate-500">Peak / Avg RPS</span>
-            <p className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-white">
-              {elasticity.peakRps} / {elasticity.avgRps}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <span className="text-xs text-slate-500">Burstiness</span>
-            <p className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-white">
-              {elasticity.peakToAvgRatio}x ({elasticity.pattern})
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <span className="text-xs text-slate-500">Scale-Up Events</span>
-            <p className="mt-1 font-mono text-lg font-bold text-slate-900 dark:text-white">
-              {elasticity.scaleUpTransitions}/day ({elasticity.scaleUpDelayHours}h lag)
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <span className="text-xs text-slate-500">Idle Hours Saved</span>
-            <p className="mt-1 font-mono text-lg font-bold text-emerald-600 dark:text-emerald-400">
-              {elasticity.idleCapacitySavedPercent}%
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-            <span className="text-xs text-slate-500">IaaS VM Tier</span>
-            <p className="mt-1 font-mono text-lg font-bold capitalize text-sky-600 dark:text-sky-400">
-              {costComparison.selectedVmSize} ({costComparison.requestedVmSize})
-            </p>
-          </div>
-        </div>
+        {saveError && (
+          <p
+            role="alert"
+            className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-300"
+          >
+            {saveError}
+          </p>
+        )}
+      </section>
 
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-              30-Day Monthly Cost Comparison (INR ₹)
-            </h3>
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-              Lowest: {costComparison.cheapestModel.label} (
-              {formatInr(costComparison.cheapestModel.totalMonthlyCost, {
-                maximumFractionDigits: 2,
-              })}
-              )
-            </span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400">
-                  <th className="px-5 py-3">Model</th>
-                  <th className="px-4 py-3 text-right">Compute</th>
-                  <th className="px-4 py-3 text-right">Storage</th>
-                  <th className="px-4 py-3 text-right">Transfer</th>
-                  <th className="px-5 py-3 text-right">Total Monthly</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                {costComparison.comparisons.map((row) => {
-                  const isCheapest = row.key === costComparison.cheapestModel.key;
-                  const isRec =
-                    row.category.toLowerCase() ===
-                    recommendation.serviceModel.toLowerCase();
-
-                  return (
-                    <tr
-                      key={row.key}
-                      className={
-                        isCheapest ? "bg-emerald-50/40 dark:bg-emerald-950/20" : ""
-                      }
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-slate-900 dark:text-white">
-                            {row.label}
-                          </span>
-                          {isRec && (
-                            <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
-                              Recommended
-                            </span>
-                          )}
-                          {isCheapest && (
-                            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-                              Lowest Cost
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                          {row.unitSummary} · {row.notes}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono tabular-nums">
-                        {formatInr(row.computeCost, { maximumFractionDigits: 2 })}
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono tabular-nums">
-                        {formatInr(row.storageCost, { maximumFractionDigits: 2 })}
-                      </td>
-                      <td className="px-4 py-3.5 text-right font-mono tabular-nums">
-                        {formatInr(row.transferCost, { maximumFractionDigits: 2 })}
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-mono font-bold tabular-nums text-slate-900 dark:text-white">
-                        {formatInr(row.totalMonthlyCost, {
-                          maximumFractionDigits: 2,
-                        })}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {/* Results + Elasticity Simulator */}
+      <section aria-live="polite">
+        <ResultsView result={result} />
       </section>
     </div>
   );
