@@ -168,6 +168,18 @@ test("recommendCloudArchitecture matches expected presets and rules", () => {
   assert.equal(startupRec.serviceModel, "SaaS");
   assert.equal(startupRec.deploymentModel, "Public");
 
+  const communityInput = { ...byId["food-delivery"], sharedGovernance: true };
+  const communityRec = recommendCloudArchitecture(communityInput, foodCost);
+  assert.equal(communityRec.deploymentModel, "Community");
+
+  const steadyPrivateInput = {
+    ...byId["college-erp"],
+    trafficCurve: Array(24).fill(50),
+  };
+  const privateCost = calculateWorkloadCosts(steadyPrivateInput);
+  const privateRec = recommendCloudArchitecture(steadyPrivateInput, privateCost);
+  assert.equal(privateRec.deploymentModel, "Private");
+
   assert.equal(SERVICE_MODEL_RULES.length, 4);
   assert.equal(DEPLOYMENT_MODEL_RULES.length, 4);
 });

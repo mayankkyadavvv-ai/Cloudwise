@@ -34,6 +34,9 @@ export default function WorkloadAdvisor({ initialResult }) {
   const [dataOnCampus, setDataOnCampus] = useState(
     DEFAULT_PRESET.payload.dataOnCampus
   );
+  const [sharedGovernance, setSharedGovernance] = useState(
+    Boolean(DEFAULT_PRESET.payload.sharedGovernance)
+  );
   const [trafficCurve, setTrafficCurve] = useState(
     DEFAULT_PRESET.payload.trafficCurve.map(String)
   );
@@ -53,6 +56,7 @@ export default function WorkloadAdvisor({ initialResult }) {
       vmSize,
       needsOsControl,
       dataOnCampus,
+      sharedGovernance,
       trafficCurve: trafficCurve.map((v) =>
         v.trim() === "" ? Number.NaN : Number(v)
       ),
@@ -93,6 +97,7 @@ export default function WorkloadAdvisor({ initialResult }) {
     setVmSize(p.vmSize);
     setNeedsOsControl(p.needsOsControl);
     setDataOnCampus(p.dataOnCampus);
+    setSharedGovernance(Boolean(p.sharedGovernance));
     setTrafficCurve(p.trafficCurve.map(String));
     setSaveError("");
     runEstimate(p);
@@ -291,7 +296,7 @@ export default function WorkloadAdvisor({ initialResult }) {
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
               <div>
                 <span className="block text-sm font-semibold text-slate-900 dark:text-white">
@@ -327,6 +332,26 @@ export default function WorkloadAdvisor({ initialResult }) {
                 onChange={(e) => {
                   setPresetId("custom");
                   setDataOnCampus(e.target.checked);
+                }}
+                className="h-5 w-5 accent-sky-600"
+              />
+            </label>
+
+            <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+              <div>
+                <span className="block text-sm font-semibold text-slate-900 dark:text-white">
+                  Shared multi-org governance
+                </span>
+                <span className="text-xs text-slate-600 dark:text-slate-400">
+                  Partner institutions share Community cloud rules
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={sharedGovernance}
+                onChange={(e) => {
+                  setPresetId("custom");
+                  setSharedGovernance(e.target.checked);
                 }}
                 className="h-5 w-5 accent-sky-600"
               />

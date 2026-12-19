@@ -41,7 +41,7 @@ All system constants, scaling rules, and the **ABES Cloud** INR (`₹`) rate car
 
 ## 3. Technical Architecture
 
-> **Architecture Diagram Placeholder:** `<!-- Replace with ![CloudWise Architecture](./docs/architecture.png) -->`
+![CloudWise System & Cloud Architecture](./docs/architecture.png)
 
 ```text
 [ Browser (Next.js App Router UI + Recharts + jsPDF) ]

@@ -7,32 +7,30 @@ const PARAM_CARDS = [
     label: "Target Utilisation",
     value: formatPercent(SYSTEM_PARAMS.TARGET_UTILISATION),
     note: `${SYSTEM_PARAMS.TARGET_UTILISATION.toFixed(2)} cap`,
-    description:
-      "Keeps a 30% headroom buffer before scaling out to handle traffic spikes.",
+    description: `Keeps a ${Math.round(
+      (1 - SYSTEM_PARAMS.TARGET_UTILISATION) * 100
+    )}% headroom buffer before scaling out to handle traffic spikes.`,
   },
   {
     key: "MIN_INSTANCES",
     label: "Minimum Instances",
     value: `${SYSTEM_PARAMS.MIN_INSTANCES}`,
     note: "instance floor",
-    description:
-      "Deployments always keep at least 1 running instance during off-peak hours.",
+    description: `Deployments always keep at least ${SYSTEM_PARAMS.MIN_INSTANCES} running instance during off-peak hours.`,
   },
   {
     key: "SCALE_UP_DELAY_HOURS",
     label: "Scale-Up Delay",
     value: `${SYSTEM_PARAMS.SCALE_UP_DELAY_HOURS} hr`,
     note: "boot lag",
-    description:
-      "Accounts for a 1-hour provisioning delay when demand rises above capacity.",
+    description: `Accounts for a ${SYSTEM_PARAMS.SCALE_UP_DELAY_HOURS}-hour provisioning delay when demand rises above capacity.`,
   },
   {
     key: "HOURS_PER_MONTH",
     label: "Billing Window",
     value: `${SYSTEM_PARAMS.HOURS_PER_MONTH} hrs`,
     note: `${SYSTEM_PARAMS.DAYS_PER_MONTH} days`,
-    description:
-      "Standardizes all monthly cost estimates on a 30-day (720-hour) cycle.",
+    description: `Standardizes all monthly cost estimates on a ${SYSTEM_PARAMS.DAYS_PER_MONTH}-day (${SYSTEM_PARAMS.HOURS_PER_MONTH}-hour) cycle.`,
   },
 ];
 
