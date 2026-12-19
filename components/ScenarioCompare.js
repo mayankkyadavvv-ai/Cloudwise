@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { formatInr } from "@/lib/format";
+import Spinner from "./Spinner";
 
 function getActiveSim(scenario) {
   const simMap = scenario?.result?.costComparison?.elasticitySimulation;
@@ -14,13 +15,13 @@ function getActiveSim(scenario) {
   return simMap[key] || simMap.onDemandIaas;
 }
 
-function formatDelta(valA, valB, suffix = "") {
+function formatDelta(valA, valB) {
   const diff = Math.round((valB - valA) * 100) / 100;
-  if (diff === 0) return `₹0${suffix}`;
+  if (diff === 0) return "₹0";
   const sign = diff > 0 ? "+" : "-";
   return `${sign}${formatInr(Math.abs(diff), {
     maximumFractionDigits: 2,
-  })}${suffix}`;
+  })}`;
 }
 
 export default function ScenarioCompare({
@@ -34,19 +35,27 @@ export default function ScenarioCompare({
     initialScenarios[1]?.id || initialScenarios[0]?.id || ""
   );
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState("");
 
   async function refreshList() {
     setRefreshing(true);
+    setRefreshError("");
     try {
       const res = await fetch("/api/scenarios");
       const data = await res.json();
-      if (res.ok && Array.isArray(data.scenarios)) {
+      if (!res.ok) {
+        setRefreshError(data.error || "Failed to load saved scenarios.");
+        return;
+      }
+      if (Array.isArray(data.scenarios)) {
         setScenarios(data.scenarios);
         if (!idA && data.scenarios[0]) setIdA(data.scenarios[0].id);
         if (!idB && (data.scenarios[1] || data.scenarios[0])) {
           setIdB((data.scenarios[1] || data.scenarios[0]).id);
         }
       }
+    } catch {
+      setRefreshError("Network error while refreshing scenarios.");
     } finally {
       setRefreshing(false);
     }
@@ -54,7 +63,10 @@ export default function ScenarioCompare({
 
   if (!dbConfigured) {
     return (
-      <section className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200">
+      <section
+        role="alert"
+        className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200"
+      >
         <h2 className="text-lg font-semibold">
           Connect Postgres to Compare Saved Scenarios
         </h2>
@@ -68,13 +80,13 @@ export default function ScenarioCompare({
 
   if (scenarios.length === 0) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 text-center dark:border-slate-800 dark:bg-slate-900">
+      <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
           No Saved Scenarios Yet
         </h2>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Save two scenarios using &ldquo;Save &amp; Share Scenario&rdquo; on the Home page to
-          compare them side-by-side here.
+          Save two scenarios using &ldquo;Save &amp; Share Scenario&rdquo; on
+          the Home page to compare them side-by-side here.
         </p>
         <Link
           href="/"
@@ -168,6 +180,27 @@ export default function ScenarioCompare({
 
   return (
     <section className="space-y-6">
+      {scenarios.length === 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900 dark:border-sky-500/30 dark:bg-sky-950/30 dark:text-sky-200">
+          <span>
+            You have 1 saved scenario. Save one more scenario to compare two
+            different workloads side-by-side.
+          </span>
+          <Link href="/" className="font-semibold underline">
+            + Save Another
+          </Link>
+        </div>
+      )}
+
+      {refreshError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
+        >
+          {refreshError}
+        </div>
+      )}
+
       {/* Dropdown Pickers */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
@@ -178,8 +211,9 @@ export default function ScenarioCompare({
             type="button"
             onClick={refreshList}
             disabled={refreshing}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
+            {refreshing && <Spinner className="h-3.5 w-3.5" />}
             {refreshing ? "Refreshing..." : "Refresh List"}
           </button>
         </div>
@@ -295,7 +329,8 @@ export default function ScenarioCompare({
                 return (
                   <tr key={rowA.key}>
                     <td className="px-5 py-3 font-medium text-slate-900 dark:text-white">
-                      {rowA.category} ({rowA.key === "reservedIaas" ? "Reserved" : rowA.label})
+                      {rowA.category} (
+                      {rowA.key === "reservedIaas" ? "Reserved" : rowA.label})
                     </td>
                     <td className="px-4 py-3 text-right font-mono tabular-nums">
                       {formatInr(rowA.totalMonthlyCost, {

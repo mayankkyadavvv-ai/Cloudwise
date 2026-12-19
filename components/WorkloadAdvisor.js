@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ABES_CLOUD_RATE_CARD, IAAS_VM_TIERS } from "@/lib/config";
 import { DEFAULT_PRESET, WORKLOAD_PRESETS } from "@/lib/presets";
 import ResultsView from "./ResultsView";
+import Spinner from "./Spinner";
 
 const VM_OPTIONS = [
   { value: "auto", label: "Auto (Best Fit)" },
@@ -76,7 +77,7 @@ export default function WorkloadAdvisor({ initialResult }) {
       }
       setResult(data);
     } catch {
-      setErrors(["Could not reach /api/estimate."]);
+      setErrors(["Could not reach /api/estimate. Check your server connection."]);
     } finally {
       setLoading(false);
     }
@@ -134,12 +135,12 @@ export default function WorkloadAdvisor({ initialResult }) {
       try {
         await navigator.clipboard?.writeText(shareUrl);
       } catch {
-        // Clipboard permission can be blocked in some browsers; redirect still works
+        // Ignore clipboard errors when permissions are restricted
       }
 
       router.push(`/scenario/${data.id}?saved=1`);
     } catch {
-      setSaveError("Network error while saving scenario.");
+      setSaveError("Network error while saving scenario to database.");
     } finally {
       setSaving(false);
     }
@@ -389,14 +390,24 @@ export default function WorkloadAdvisor({ initialResult }) {
           {errors.length > 0 && (
             <div
               role="alert"
-              className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
+              className="flex items-start justify-between gap-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
             >
-              <p className="font-semibold">Fix these inputs:</p>
-              <ul className="mt-1 list-disc pl-5 text-xs">
-                {errors.map((err, i) => (
-                  <li key={i}>{err}</li>
-                ))}
-              </ul>
+              <div>
+                <p className="font-semibold">Fix these inputs:</p>
+                <ul className="mt-1 list-disc pl-5 text-xs">
+                  {errors.map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+              </div>
+              <button
+                type="button"
+                onClick={() => setErrors([])}
+                aria-label="Dismiss error"
+                className="text-xs font-bold opacity-70 hover:opacity-100"
+              >
+                ×
+              </button>
             </div>
           )}
 
@@ -404,8 +415,9 @@ export default function WorkloadAdvisor({ initialResult }) {
             <button
               type="submit"
               disabled={loading}
-              className="rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
+              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-60 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400"
             >
+              {loading && <Spinner />}
               {loading ? "Calculating..." : "Analyze Workload & Recommend"}
             </button>
           </div>
@@ -437,25 +449,38 @@ export default function WorkloadAdvisor({ initialResult }) {
             type="button"
             onClick={handleSaveAndShare}
             disabled={saving}
-            className="rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 dark:bg-emerald-500 dark:text-slate-950 dark:hover:bg-emerald-400"
           >
+            {saving && <Spinner />}
             {saving ? "Saving..." : "Save & Share Scenario"}
           </button>
         </div>
 
         {saveError && (
-          <p
+          <div
             role="alert"
-            className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-300"
+            className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/30 dark:text-rose-300"
           >
-            {saveError}
-          </p>
+            <span>{saveError}</span>
+            <button
+              type="button"
+              onClick={() => setSaveError("")}
+              aria-label="Dismiss save error"
+              className="font-bold opacity-70 hover:opacity-100"
+            >
+              ×
+            </button>
+          </div>
         )}
       </section>
 
-      {/* Results + Elasticity Simulator */}
+      {/* Results + Elasticity Simulator + Bonus Charts */}
       <section aria-live="polite">
-        <ResultsView result={result} />
+        <ResultsView
+          result={result}
+          workload={result.input}
+          scenarioName={scenarioName || "CloudWise Estimate"}
+        />
       </section>
     </div>
   );

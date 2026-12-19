@@ -14,7 +14,7 @@ export async function generateMetadata({ params }) {
       return { title: `${scenario.name} | Scenario` };
     }
   } catch {
-    // Fall back to default title if DB isn't configured
+    // Fall back to default title if DB isn't reachable
   }
   return { title: "Saved Scenario" };
 }
@@ -33,14 +33,18 @@ export default async function ScenarioPage({ params, searchParams }) {
     if (err instanceof DatabaseConfigError) {
       dbError = err.message;
     } else {
-      throw err;
+      dbError =
+        "Could not connect to Postgres database while loading this scenario.";
     }
   }
 
   if (dbError) {
     return (
-      <div className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200">
-        <h1 className="text-xl font-bold">Database Not Configured</h1>
+      <div
+        role="alert"
+        className="rounded-2xl border border-amber-300 bg-amber-50 p-6 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200"
+      >
+        <h1 className="text-xl font-bold">Database Connection Error</h1>
         <p className="mt-2 text-sm">{dbError}</p>
         <Link
           href="/"
@@ -101,7 +105,6 @@ export default async function ScenarioPage({ params, searchParams }) {
         </div>
       </header>
 
-      {/* Saved Workload Inputs Summary */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           Workload Inputs
@@ -146,7 +149,11 @@ export default async function ScenarioPage({ params, searchParams }) {
         </dl>
       </section>
 
-      <ResultsView result={result} />
+      <ResultsView
+        result={result}
+        workload={workload}
+        scenarioName={scenario.name}
+      />
     </div>
   );
 }

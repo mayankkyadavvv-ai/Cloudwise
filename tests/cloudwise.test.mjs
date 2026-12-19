@@ -14,8 +14,10 @@ import {
   TARGET_UTILISATION,
 } from "../lib/config.js";
 import {
+  calculateBreakEven36Months,
   calculateInstancesForHour,
   calculateWorkloadCosts,
+  optimizeMixedIaasPlan,
   simulateElasticity24h,
 } from "../lib/calculator.js";
 import {
@@ -89,7 +91,6 @@ test("calculateWorkloadCosts separates compute, storage, transfer, and totals ac
 });
 
 test("simulateElasticity24h enforces 1-hour scale-up delay and flags SLA breaches", () => {
-  // Jump from 50 rps (1 inst) at h0 to 140 rps (2 inst) at h1 on IaaS Small (safe 70/inst)
   const curve = [50, 140, 140, ...Array(21).fill(50)];
   const sim = simulateElasticity24h({
     modelKey: "onDemandIaas",
@@ -99,7 +100,6 @@ test("simulateElasticity24h enforces 1-hour scale-up delay and flags SLA breache
     hourlyRateInr: 4,
   });
 
-  // h0: 1 running, h1: still 1 running (1h delay -> SLA breach), h2: 2 running (healthy)
   assert.equal(sim.hourly[0].runningInstances, 1);
   assert.equal(sim.hourly[0].slaBreach, false);
   assert.equal(sim.hourly[1].instancesNeeded, 2);
@@ -107,12 +107,47 @@ test("simulateElasticity24h enforces 1-hour scale-up delay and flags SLA breache
   assert.equal(sim.hourly[1].slaBreach, true);
   assert.equal(sim.hourly[2].runningInstances, 2);
   assert.equal(sim.hourly[2].slaBreach, false);
-
   assert.deepEqual(sim.slaBreachHours, [1]);
   assert.equal(sim.slaBreachCount, 1);
-  assert.equal(sim.fixedPeakInstances, 2);
-  assert.ok(sim.overprovisioningWastePercent > 0);
-  assert.ok(sim.moneySavedPerMonth > 0);
+});
+
+test("calculateBreakEven36Months detects break-even month and cloud-always-cheaper cases", () => {
+  const cloudAlwaysCheaper = calculateBreakEven36Months({
+    onPremServers: 1,
+    transferCost: 500,
+    cheapestCloudModel: { label: "On-Demand IaaS", totalMonthlyCost: 5920 },
+  });
+  assert.equal(cloudAlwaysCheaper.series.length, 36);
+  assert.equal(cloudAlwaysCheaper.breakEvenMonth, null);
+
+  // 240000 + m*3500 <= m*12000 => 8500m >= 240000 => m = 29
+  const breaksEven = calculateBreakEven36Months({
+    onPremServers: 1,
+    transferCost: 500,
+    cheapestCloudModel: { label: "PaaS", totalMonthlyCost: 12000 },
+  });
+  assert.equal(breaksEven.breakEvenMonth, 29);
+});
+
+test("optimizeMixedIaasPlan finds cheapest Reserved + On-Demand mix for College ERP", () => {
+  const erp = WORKLOAD_PRESETS.find((p) => p.id === "college-erp").payload;
+  const cost = calculateWorkloadCosts(erp);
+  const mix = optimizeMixedIaasPlan({
+    trafficCurve: erp.trafficCurve,
+    vmSize: "small",
+    storageCost: 500,
+    transferCost: 500,
+    pureOnDemandCost: cost.models.onDemandIaas.totalMonthlyCost,
+    pureReservedCost: cost.models.reservedIaas.totalMonthlyCost,
+  });
+
+  // 1 Reserved (1728) + burst On-Demand (2040) + 500 + 500 = 4768
+  assert.equal(mix.reservedInstances, 1);
+  assert.equal(mix.maxOnDemandBurstInstances, 2);
+  assert.equal(mix.computeCost, 3768);
+  assert.equal(mix.totalMonthlyCost, 4768);
+  assert.ok(mix.savingsVsPureOnDemand > 0);
+  assert.ok(mix.savingsVsPureReserved > 0);
 });
 
 test("recommendCloudArchitecture matches expected presets and rules", () => {

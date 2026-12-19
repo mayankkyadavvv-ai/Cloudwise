@@ -1,8 +1,15 @@
 import Link from "next/link";
 import { formatInr } from "@/lib/format";
+import BreakEvenChart from "./BreakEvenChart";
 import ElasticitySimulator from "./ElasticitySimulator";
+import ExportPdfButton from "./ExportPdfButton";
+import MixedPlanCard from "./MixedPlanCard";
 
-export default function ResultsView({ result }) {
+export default function ResultsView({
+  result,
+  workload,
+  scenarioName = "CloudWise Estimate",
+}) {
   const { recommendation, costComparison, elasticity } = result;
   const simData = costComparison.elasticitySimulation;
 
@@ -10,7 +17,7 @@ export default function ResultsView({ result }) {
     <div className="space-y-6">
       {/* Recommendation */}
       <div className="rounded-2xl border border-sky-200 bg-sky-50/50 p-6 dark:border-sky-500/30 dark:bg-sky-950/20">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span className="text-xs font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">
               Recommendation
@@ -21,7 +28,7 @@ export default function ResultsView({ result }) {
             </h2>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {recommendation.triggeredRules.map((ruleId) => (
               <Link
                 key={ruleId}
@@ -31,6 +38,11 @@ export default function ResultsView({ result }) {
                 Rule {ruleId}
               </Link>
             ))}
+            <ExportPdfButton
+              scenarioName={scenarioName}
+              workload={workload || result.input}
+              result={result}
+            />
           </div>
         </div>
 
@@ -168,6 +180,16 @@ export default function ResultsView({ result }) {
           </table>
         </div>
       </div>
+
+      {/* Bonus: Mixed IaaS Plan Optimizer */}
+      {costComparison.mixedPlan && (
+        <MixedPlanCard mixedPlan={costComparison.mixedPlan} />
+      )}
+
+      {/* Bonus: 36-Month Break-Even Chart */}
+      {costComparison.breakEven && (
+        <BreakEvenChart breakEven={costComparison.breakEven} />
+      )}
     </div>
   );
 }
